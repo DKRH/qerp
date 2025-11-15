@@ -1,0 +1,156 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ----------------------------
+// ENUMS
+// ----------------------------
+enum EntryType {
+  DEBIT
+  CREDIT
+}
+
+// ----------------------------
+// USER / AUTH / ACCESS CONTROL
+// ----------------------------
+model User {
+  id          Int       @id @default(autoincrement())
+  name        String
+  email       String    @unique
+  password    String
+  roles       UserRole[]
+  createdAt   DateTime  @default(now())
+
+  journals Journal[]
+}
+
+model Role {
+  id          Int        @id @default(autoincrement())
+  name        String      @unique
+  users       UserRole[]
+  permissions RolePermission[]
+}
+
+model Permission {
+  id          Int        @id @default(autoincrement())
+  name        String      @unique
+  roles       RolePermission[]
+}
+
+model UserRole {
+  userId Int
+  roleId Int
+
+  user User @relation(fields: [userId], references: [id])
+  role Role @relation(fields: [roleId], references: [id])
+
+  @@id([userId, roleId])
+}
+
+model RolePermission {
+  roleId       Int
+  permissionId Int
+  
+  role       Role       @relation(fields: [roleId], references: [id])
+  permission Permission @relation(fields: [permissionId], references: [id])
+
+  @@id([roleId, permissionId])
+}
+
+
+// ----------------------------
+// ORGANIZATION STRUCTURE
+// ----------------------------
+model Company {
+  id        Int       @id @default(autoincrement())
+  name      String
+  branches  Branch[]
+  currency  Currency? @relation(fields: [currencyId], references: [id])
+  currencyId Int?
+}
+
+model Branch {
+  id         Int       @id @default(autoincrement())
+  name       String
+  companyId  Int
+  company    Company   @relation(fields: [companyId], references: [id])
+  journals   Journal[]
+}
+
+model Currency {
+  id        Int       @id @default(autoincrement())
+  code      String    @unique
+  name      String
+  symbol    String
+  companies Company[]
+}
+
+
+// ----------------------------
+// CHART OF ACCOUNTS
+// ----------------------------
+model ChartOfAccount {
+  id          Int       @id @default(autoincrement())
+  code        String    @unique
+  name        String
+  type        String    // Assets, Liability, Equity, Revenue, Expense
+  isActive    Boolean   @default(true)
+  entries     JournalEntry[]
+}
+
+
+// ----------------------------
+// TAX RATES
+// ----------------------------
+model TaxRate {
+  id        Int       @id @default(autoincrement())
+  name      String
+  rate      Float     // e.g. 0.11 for 11% VAT
+  isActive  Boolean   @default(true)
+
+  journalEntries JournalEntry[]
+}
+
+// ----------------------------
+// JOURNAL SYSTEM
+// ----------------------------
+model Journal {
+  id          Int            @id @default(autoincrement())
+  date        DateTime
+  description String?
+  branchId    Int
+  branch      Branch         @relation(fields: [branchId], references: [id])
+  createdBy   Int
+  user        User           @relation(fields: [createdBy], references: [id])
+  entries     JournalEntry[]
+  createdAt   DateTime       @default(now())
+}
+
+model JournalEntry {
+  id              Int              @id @default(autoincrement())
+  journalId       Int
+  journal         Journal          @relation(fields: [journalId], references: [id], onDelete: Cascade)
+  
+  accountId       Int
+  account         ChartOfAccount   @relation(fields: [accountId], references: [id])
+
+  type            EntryType
+  amount          Decimal          @db.Decimal(18, 2)
+
+  taxRateId       Int?
+  taxRate         TaxRate?         @relation(fields: [taxRateId], references: [id])
+
+  createdAt       DateTime         @default(now())
+}
